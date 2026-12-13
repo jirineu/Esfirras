@@ -1,60 +1,52 @@
 document.addEventListener('DOMContentLoaded', () => {
 
     // =========================================================
-    // === 0. VARIÁVEIS DO MODAL ===
+    // === 0. CONFIGURAÇÃO GITHUB API & MODAL ===
     // =========================================================
+    const GITHUB_CONFIG = {
+        owner: 'SEU_USUARIO_GITHUB',
+        repo: 'NOME_DO_REPOSITORIO',
+        path: 'data/esfirras-dados.json',
+        branch: 'main',
+        token: '' // Insira seu Fine-Grained / Classic PAT com permissão Contents: Read & Write
+    };
+
     const alertaModal = document.getElementById('meuAlerta');
     const modalTitle = document.getElementById('modal-title');
     const modalMessage = document.getElementById('modal-message');
     const modalIcon = document.getElementById('modal-icon');
     const modalActions = document.getElementById('modal-actions');
-    
-    // Variável temporária para ações de confirmação/redirecionamento
-    let acaoConfirmacao; 
 
-    // =========================================================
-    // === FUNÇÕES DE ALERTA MODAL ===
-    // =========================================================
+    let acaoConfirmacao;
+    let githubFileSha = null;
 
-    /**
-     * Exibe o alerta modal personalizado.
-     * @param {string} titulo - Título do alerta.
-     * @param {string} mensagem - Mensagem detalhada (pode conter tags HTML como <b>).
-     * @param {string} icone - Nome do ícone do Material Icons.
-     * @param {string} [botoesHTML] - HTML dos botões de ação (opcional).
-     */
     function mostrarAlerta(titulo, mensagem, icone, botoesHTML) {
         modalTitle.textContent = titulo;
         modalIcon.textContent = icone;
-        modalMessage.innerHTML = mensagem; // Usa innerHTML para processar <b>
-        
+        modalMessage.innerHTML = mensagem;
+
         if (botoesHTML) {
             modalActions.innerHTML = botoesHTML;
         } else {
             modalActions.innerHTML = `<button class="btn primary-btn" onclick="fecharAlerta()">OK</button>`;
         }
-        
+
         alertaModal.classList.add('active');
     }
 
-    /**
-     * Fecha o alerta modal e executa a ação de confirmação pendente.
-     */
-    window.fecharAlerta = function() {
+    window.fecharAlerta = function () {
         alertaModal.classList.remove('active');
-        
+
         if (typeof acaoConfirmacao === 'function') {
-            acaoConfirmacao();
-            acaoConfirmacao = null; // Limpa após execução
+            const fn = acaoConfirmacao;
+            acaoConfirmacao = null;
+            fn();
         }
     };
 
-
     // =========================================================
-    // === 1. Variáveis de Estado (Pedidos Persistem, Preços Fixos) ===
+    // === 1. DADOS INICIAIS (FAMÍLIAS, MEMBROS E PREÇOS) ===
     // =========================================================
-    
-    // Membros pré-salvos por Família
     const membrosIniciaisPorFamilia = {
         'Kelvin': ['Kelvin', 'Elaine', 'Livia', 'Levi'],
         'Matheus': ['Matheus', 'Greice', 'Abner'],
@@ -62,54 +54,242 @@ document.addEventListener('DOMContentLoaded', () => {
         'Santos': ['Santos', 'Joselia']
     };
 
-    // Dados iniciais (Estoque e Preços FIXOS no código)
     const initialEstoque = [
-        { sabor: 'Bacon com requeijão', preco: 4.50 },
-        { sabor: 'Bacon com mussarela', preco: 4.30 },
-        { sabor: 'Carne', preco: 3.50 },
-        { sabor: 'Queijo', preco: 3.90 },
-        { sabor: 'Atum com mussarela', preco: 4.80 },
-        { sabor: 'Frango com mussarela', preco: 4.20 },
-        { sabor: 'Frango com requeijão', preco: 4.50 },
-        { sabor: 'Mussarela', preco: 3.90 },
+        { sabor: '59 - Carne', preco: 4.50 },
+        { sabor: '60 - Queijo', preco: 4.80 },
+        { sabor: '61 - Atum', preco: 5.80 },
+        { sabor: '224 - Atum c/ Cheddar', preco: 6.50 },
+        { sabor: '520 - Atum c/ Cream Cheese', preco: 6.90 },
+        { sabor: '189 - Atum c/ Mussarela', preco: 6.50 },
+        { sabor: '108 - Atum c/ Requeijão Cremoso', preco: 6.20 },
+        { sabor: '70 - Bacon c/ Mussarela', preco: 5.10 },
+        { sabor: '523 - Bacon c/ Requeijão Cremoso', preco: 5.20 },
+        { sabor: '64 - Bauru', preco: 5.10 },
+        { sabor: '226 - Brócolis c/ Cheddar', preco: 5.90 },
+        { sabor: '227 - Brócolis c/ Mussarela', preco: 5.90 },
+        { sabor: '225 - Brócolis c/ Requeijão Cremoso', preco: 5.90 },
+        { sabor: '67 - Calabresa', preco: 3.90 },
+        { sabor: '229 - Calabresa c/ Cheddar', preco: 5.20 },
+        { sabor: '180 - Calabresa c/ Mussarela', preco: 4.80 },
+        { sabor: '73 - Calabresa c/ Requeijão Cremoso', preco: 5.30 },
+        { sabor: '233 - Carne com Cheddar', preco: 6.20 },
+        { sabor: '190 - Carne com Mussarela', preco: 5.90 },
+        { sabor: '191 - Carne com Requeijão Cremoso', preco: 5.90 },
+        { sabor: '230 - Carne Seca c/ Cheddar', preco: 6.80 },
+        { sabor: '521 - Carne Seca c/ Cream Cheese', preco: 6.80 },
+        { sabor: '75 - Carne Seca c/ Mussarela', preco: 6.30 },
+        { sabor: '74 - Carne Seca c/ Requeijão Cremoso', preco: 6.30 },
+        { sabor: '62 - Catupiry (Requeijão Cremoso)', preco: 4.30 },
+        { sabor: '234 - Cheddar', preco: 4.70 },
+        { sabor: '69 - Dois Queijos', preco: 5.50 },
+        { sabor: '65 - Escarola', preco: 4.20 },
+        { sabor: '72 - Frango', preco: 4.20 },
+        { sabor: '228 - Frango c/ Cheddar', preco: 5.70 },
+        { sabor: '522 - Frango c/ Cream Cheese', preco: 6.50 },
+        { sabor: '71 - Frango c/ Mussarela', preco: 5.00 },
+        { sabor: '63 - Frango c/ Requeijão Cremoso', preco: 5.40 },
+        { sabor: '235 - Lombinho com Mussarela', preco: 5.90 },
+        { sabor: '68 - Lombinho c/ Requeijão Cremoso', preco: 5.90 },
+        { sabor: '76 - Milho c/ Mussarela', preco: 5.00 },
+        { sabor: '77 - Milho c/ Requeijão Cremoso', preco: 5.20 },
+        { sabor: '78 - Mussarela', preco: 4.80 },
+        { sabor: '66 - Palmito', preco: 5.10 },
+        { sabor: '519 - Pepperoni c/ Cream Cheese', preco: 7.00 },
+        { sabor: '518 - Pepperoni c/ Mussarela', preco: 7.00 },
+        { sabor: '90 - Brigadeiro', preco: 6.90 },
+        { sabor: '80 - Chocolate Branco', preco: 6.00 },
+        { sabor: '79 - Chocolate Preto', preco: 6.50 },
+        { sabor: '323 - Chocolate c/ Morango', preco: 7.90 },
+        { sabor: '322 - Chocolate c/ Uva', preco: 7.90 },
+        { sabor: '576 - Creme de Morango', preco: 9.99 },
+        { sabor: '232 - Doce de Leite', preco: 6.90 },
+        { sabor: '564 - Doce de Leite c/ Amendoim', preco: 6.90 },
+        { sabor: '236 - Doce de Leite c/ Coco', preco: 6.90 },
+        { sabor: '237 - Doce de Leite c/ Paçoca', preco: 7.50 },
+        { sabor: '231 - Chocolate c/ Disquete', preco: 9.00 },
+        { sabor: '595 - Napolitano Esfiha', preco: 8.00 },
+        { sabor: '578 - Negresco 1 (Choco/Preto)', preco: 8.00 }
     ];
-    
-    // --- Lógica de Inicialização ---
-    
-    let estoque = initialEstoque; 
-    let pedidoGeral = JSON.parse(localStorage.getItem('esfirrasPedidoGeral')) || {};
-    
-    let membroEmEdicao = null; 
 
-    // === 2. Seletores de Elementos ===
+    let estoque = JSON.parse(localStorage.getItem('esfirrasEstoque')) || structuredClone(initialEstoque);
+    let pedidoGeral = JSON.parse(localStorage.getItem('esfirrasPedidoGeral')) || {};
+    let membroEmEdicao = null;
+
+    // =========================================================
+    // === 2. SELETORES DE ELEMENTOS ===
+    // =========================================================
     const navLinks = document.querySelectorAll('.mobile-nav .nav-item');
     const pageSections = document.querySelectorAll('.page-section');
-    
-    // Membro/Família Selectors
+
     const selectFamilia = document.getElementById('select-familia');
-    const membrosContainer = document.getElementById('membros-container'); 
-    const membrosNoPedidoUl = document.getElementById('clientes-no-pedido'); 
-    
-    // Estoque Editor Selectors
+    const membrosContainer = document.getElementById('membros-container');
+    const membrosNoPedidoUl = document.getElementById('clientes-no-pedido');
+
     const estoqueEditorDiv = document.getElementById('estoque-editor');
     const salvarPrecosBtn = document.getElementById('salvarPrecosBtn');
     const addSaborBtn = document.getElementById('addSaborBtn');
-    
-    // Pedido Selectors
-    const pedidoMembroTitle = document.getElementById('pedido-cliente-title'); 
+
+    const pedidoMembroTitle = document.getElementById('pedido-cliente-title');
     const estoqueList = document.getElementById('estoque-list');
     const salvarPedidoBtn = document.getElementById('salvarPedidoBtn');
-    
-    // Resumo Selectors
+
     const resumoTotalContainer = document.getElementById('resumo-total-container');
     const gerarPdfBtn = document.getElementById('gerarPdfBtn');
 
-    // === 3. Funções de Utilidade e Navegação ===
-
-    function saveState() {
+    // =========================================================
+    // === 3. PERSISTÊNCIA LOCAL & NUVEM (GITHUB JSON) ===
+    // =========================================================
+    function saveLocalState() {
         localStorage.setItem('esfirrasPedidoGeral', JSON.stringify(pedidoGeral));
+        localStorage.setItem('esfirrasEstoque', JSON.stringify(estoque));
     }
 
+    function encodeBase64Utf8(str) {
+        const bytes = new TextEncoder().encode(str);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+            binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary);
+    }
+
+    function decodeBase64Utf8(base64) {
+        const clean = base64.replace(/\n/g, '');
+        const binary = atob(clean);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return new TextDecoder().decode(bytes);
+    }
+
+    function githubApiUrl() {
+        return `https://api.github.com/repos/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/contents/${GITHUB_CONFIG.path}`;
+    }
+
+    function githubHeaders() {
+        const headers = {
+            'Accept': 'application/vnd.github+json'
+        };
+        if (GITHUB_CONFIG.token) {
+            headers['Authorization'] = `Bearer ${GITHUB_CONFIG.token}`;
+        }
+        return headers;
+    }
+
+    function buildDatabaseSnapshot() {
+        return {
+            atualizadoEm: new Date().toISOString(),
+            membrosIniciaisPorFamilia,
+            estoque,
+            pedidoGeral
+        };
+    }
+
+    async function salvarNoGitHub(mensagemCommit = 'Atualiza dados de esfirras') {
+        saveLocalState();
+
+        if (!GITHUB_CONFIG.owner || GITHUB_CONFIG.owner === 'SEU_USUARIO_GITHUB' || !GITHUB_CONFIG.token) {
+            return { ok: false, motivo: 'config_pendente' };
+        }
+
+        const url = githubApiUrl();
+        const contentBase64 = encodeBase64Utf8(JSON.stringify(buildDatabaseSnapshot(), null, 2));
+
+        const enviarPut = async (shaAtual) => {
+            const body = {
+                message: mensagemCommit,
+                content: contentBase64,
+                branch: GITHUB_CONFIG.branch
+            };
+            if (shaAtual) {
+                body.sha = shaAtual;
+            }
+
+            return fetch(url, {
+                method: 'PUT',
+                headers: {
+                    ...githubHeaders(),
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(body)
+            });
+        };
+
+        try {
+            let resposta = await enviarPut(githubFileSha);
+
+            // Se deu conflito de SHA (409/422), busca o SHA mais recente antes de tentar novamente
+            if (resposta.status === 409 || resposta.status === 422) {
+                const check = await fetch(`${url}?ref=${encodeURIComponent(GITHUB_CONFIG.branch)}`, {
+                    headers: githubHeaders()
+                });
+                if (check.ok) {
+                    const info = await check.json();
+                    githubFileSha = info.sha;
+                    resposta = await enviarPut(githubFileSha);
+                }
+            }
+
+            if (!resposta.ok) {
+                const errText = await resposta.text();
+                console.error('Erro ao salvar no GitHub:', resposta.status, errText);
+                return { ok: false, motivo: 'api_error', status: resposta.status };
+            }
+
+            const data = await resposta.json();
+            if (data.content && data.content.sha) {
+                githubFileSha = data.content.sha;
+            }
+            return { ok: true };
+        } catch (err) {
+            console.error('Falha de rede ao salvar no GitHub:', err);
+            return { ok: false, motivo: 'network_error' };
+        }
+    }
+
+    async function carregarOuCriarJsonGitHub() {
+        if (!GITHUB_CONFIG.owner || GITHUB_CONFIG.owner === 'SEU_USUARIO_GITHUB' || !GITHUB_CONFIG.token) {
+            return;
+        }
+
+        const url = `${githubApiUrl()}?ref=${encodeURIComponent(GITHUB_CONFIG.branch)}`;
+
+        try {
+            const res = await fetch(url, { headers: githubHeaders() });
+
+            if (res.status === 404) {
+                // Arquivo ainda não existe: cria automaticamente no repositório
+                await salvarNoGitHub('Cria arquivo inicial de dados de esfirras');
+                return;
+            }
+
+            if (!res.ok) {
+                console.warn('Não foi possível ler JSON do GitHub, usando cache local:', res.status);
+                return;
+            }
+
+            const fileData = await res.json();
+            githubFileSha = fileData.sha;
+
+            if (fileData.content) {
+                const parsed = JSON.parse(decodeBase64Utf8(fileData.content));
+                if (Array.isArray(parsed.estoque) && parsed.estoque.length > 0) {
+                    estoque = parsed.estoque;
+                }
+                if (parsed.pedidoGeral && typeof parsed.pedidoGeral === 'object') {
+                    pedidoGeral = parsed.pedidoGeral;
+                }
+                saveLocalState();
+            }
+        } catch (err) {
+            console.warn('Erro ao sincronizar JSON inicial do GitHub:', err);
+        }
+    }
+
+    // =========================================================
+    // === 4. NAVEGAÇÃO ===
+    // =========================================================
     function goToPage(pageId) {
         pageSections.forEach(section => section.style.display = 'none');
         navLinks.forEach(link => link.classList.remove('active'));
@@ -120,18 +300,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const targetLink = document.querySelector(`.mobile-nav .nav-item[data-page="${pageId}"]`);
         if (targetLink) targetLink.classList.add('active');
 
-        // Ações específicas ao mudar de página
         if (pageId === 'clientes-mobile') {
-            renderMembrosNoPedido(); 
-            renderMembrosBotoes(selectFamilia.value); 
+            renderMembrosNoPedido();
+            renderMembrosBotoes(selectFamilia.value);
         } else if (pageId === 'estoque-mobile') {
             renderEstoqueEditor();
+        } else if (pageId === 'pedido-mobile') {
+            salvarPedidoBtn.disabled = !membroEmEdicao;
         } else if (pageId === 'resumo-mobile') {
             renderResumoTotal();
         }
     }
 
-    // Navegação via menu de rodapé
     navLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
@@ -140,80 +320,71 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // === 4. Lógica da Seção de Membros (Seleção Rápida por Botão) ===
-
+    // =========================================================
+    // === 5. FAMÍLIAS E MEMBROS ===
+    // =========================================================
     selectFamilia.addEventListener('change', (e) => {
-        const familia = e.target.value;
-        renderMembrosBotoes(familia);
+        renderMembrosBotoes(e.target.value);
     });
 
     function renderMembrosBotoes(familia) {
-        membrosContainer.innerHTML = ''; 
-        
+        membrosContainer.innerHTML = '';
+
         if (!familia) {
             membrosContainer.innerHTML = '<p style="color: var(--text-secondary); text-align: center;">Selecione uma família acima.</p>';
             return;
         }
 
         const membros = membrosIniciaisPorFamilia[familia];
-        
-        if (membros) {
-            membros.forEach(membro => {
-                const button = document.createElement('button');
-                button.classList.add('membro-btn');
-                
-                // Marca como ativo se tiver um pedido salvo (mesmo que vazio)
-                const isActive = pedidoGeral[familia] && pedidoGeral[familia][membro];
+        if (!membros) return;
 
-                button.textContent = membro;
-                button.dataset.familia = familia;
-                button.dataset.membro = membro; 
-                
-                button.addEventListener('click', (e) => {
-                    const f = e.currentTarget.dataset.familia;
-                    const m = e.currentTarget.dataset.membro; 
-                    
-                    // Inicializa a estrutura do membro se não existir
-                    if (!pedidoGeral[f]) pedidoGeral[f] = {};
-                    if (!pedidoGeral[f][m]) {
-                        pedidoGeral[f][m] = { itens: {} };
-                        saveState(); 
-                    }
-                    startPedido(f, m);
-                });
+        membros.forEach(membro => {
+            const button = document.createElement('button');
+            button.classList.add('membro-btn');
+            button.textContent = membro;
+            button.dataset.familia = familia;
+            button.dataset.membro = membro;
 
-                membrosContainer.appendChild(button);
+            button.addEventListener('click', (e) => {
+                const f = e.currentTarget.dataset.familia;
+                const m = e.currentTarget.dataset.membro;
+
+                if (!pedidoGeral[f]) pedidoGeral[f] = {};
+                if (!pedidoGeral[f][m]) {
+                    pedidoGeral[f][m] = { itens: {} };
+                    saveLocalState();
+                }
+                startPedido(f, m);
             });
-        }
+
+            membrosContainer.appendChild(button);
+        });
     }
 
-
     function renderMembrosNoPedido() {
-        membrosNoPedidoUl.innerHTML = ''; 
+        membrosNoPedidoUl.innerHTML = '';
         let hasActiveMembros = false;
 
         const familiasOrdenadas = Object.keys(pedidoGeral).sort();
 
         familiasOrdenadas.forEach(familia => {
-            const membrosOrdenados = Object.keys(pedidoGeral[familia]).sort(); 
-            
+            const membrosOrdenados = Object.keys(pedidoGeral[familia]).sort();
+
             membrosOrdenados.forEach(membro => {
                 let totalEsfirras = 0;
                 const itens = pedidoGeral[familia][membro]?.itens;
 
                 if (itens) {
-                   for (const sabor in itens) {
+                    for (const sabor in itens) {
                         totalEsfirras += itens[sabor];
-                   }
+                    }
                 }
-                
-                // Exibe APENAS se o membro tiver feito pelo menos 1 esfirra
+
                 if (totalEsfirras > 0) {
                     const li = document.createElement('li');
-                    
                     li.innerHTML = `
                         <div>
-                            <strong>${membro}</strong> (Família: ${familia}) 
+                            <strong>${membro}</strong> (Família: ${familia})
                             <small>| ${totalEsfirras} Esfirras</small>
                         </div>
                         <div>
@@ -225,84 +396,80 @@ document.addEventListener('DOMContentLoaded', () => {
                             </button>
                         </div>
                     `;
-                    membrosNoPedidoUl.appendChild(li); 
+                    membrosNoPedidoUl.appendChild(li);
                     hasActiveMembros = true;
                 }
             });
         });
 
         if (!hasActiveMembros) {
-            membrosNoPedidoUl.innerHTML = '<li style="color: var(--text-secondary);">Nenhum Membro com pedido ativo.</li>'; 
+            membrosNoPedidoUl.innerHTML = '<li style="color: var(--text-secondary);">Nenhum Membro com pedido ativo.</li>';
             gerarPdfBtn.disabled = true;
         } else {
             gerarPdfBtn.disabled = false;
         }
-        
+
         document.querySelectorAll('.btn-edit').forEach(btn => {
-            btn.addEventListener('click', (e) => startPedido(e.currentTarget.dataset.familia, e.currentTarget.dataset.membro)); 
+            btn.addEventListener('click', (e) => {
+                startPedido(e.currentTarget.dataset.familia, e.currentTarget.dataset.membro);
+            });
         });
+
         document.querySelectorAll('.btn-delete').forEach(btn => {
-            btn.addEventListener('click', (e) => deleteMembroPedidoConfirm(e.currentTarget.dataset.familia, e.currentTarget.dataset.membro)); 
+            btn.addEventListener('click', (e) => {
+                deleteMembroPedidoConfirm(e.currentTarget.dataset.familia, e.currentTarget.dataset.membro);
+            });
         });
     }
-    
-    /**
-     * Usa alerta modal sem asteriscos.
-     */
+
     function deleteMembroPedidoConfirm(familia, membro) {
         acaoConfirmacao = () => deleteMembroPedido(familia, membro);
-        
+
         const botoesHTML = `
             <button class="btn danger-btn" onclick="fecharAlerta()">Confirmar Limpeza</button>
             <button class="btn secondary-btn" onclick="acaoConfirmacao = null; fecharAlerta()">Cancelar</button>
         `;
-        
+
         mostrarAlerta(
-            "Limpar Pedido",
+            'Limpar Pedido',
             `Tem certeza que deseja <b>LIMPAR (remover todas as esfirras)</b> do pedido de <b>${membro}</b> da Família <b>${familia}</b>?`,
-            "delete_forever",
+            'delete_forever',
             botoesHTML
         );
     }
 
-    function deleteMembroPedido(familia, membro) {
-        // Limpa o pedido (volta para itens: {})
-        pedidoGeral[familia][membro].itens = {}; 
-        
-        // Verifica se este membro está na lista inicial da família.
-        const isMembroInicial = membrosIniciaisPorFamilia[familia] && membrosIniciaisPorFamilia[familia].includes(membro);
-        
-        if (!isMembroInicial) {
-             delete pedidoGeral[familia][membro];
+    async function deleteMembroPedido(familia, membro) {
+        if (pedidoGeral[familia] && pedidoGeral[familia][membro]) {
+            pedidoGeral[familia][membro].itens = {};
+            const isMembroInicial = membrosIniciaisPorFamilia[familia]?.includes(membro);
+            if (!isMembroInicial) {
+                delete pedidoGeral[familia][membro];
+            }
+            if (Object.keys(pedidoGeral[familia]).length === 0) {
+                delete pedidoGeral[familia];
+            }
         }
-        
-        // Remove a família do pedidoGeral se não houver mais membros nela
-        if (Object.keys(pedidoGeral[familia]).length === 0) {
-            delete pedidoGeral[familia];
-        }
-        
-        saveState(); 
-        renderMembrosNoPedido();
-         excluirMembroPlanilha(familia, membro); // Sincroniza exclusão com a planilha
-        mostrarAlerta("Pedido Limpo!", `O pedido de ${membro} foi <b>limpo</b> com sucesso.`, "check_circle");
-    }
-    
-    // === 5. Lógica da Edição de Estoque (Preços) ===
 
+        renderMembrosNoPedido();
+        await salvarNoGitHub(`Limpa pedido de ${membro} (${familia})`);
+        mostrarAlerta('Pedido Limpo!', `O pedido de <b>${membro}</b> foi removido e sincronizado.`, 'check_circle');
+    }
+
+    // =========================================================
+    // === 6. EDIÇÃO DE PREÇOS E SABORES ===
+    // =========================================================
     function renderEstoqueEditor() {
         estoqueEditorDiv.innerHTML = `
-            <h2>⚠️ Atenção: Preços FIXOS</h2>
-            <p>Os preços são fixos no código e não podem ser salvos permanentemente aqui. As alterações feitas <b>serão perdidas ao recarregar</b>.</p>
+            <p>As alterações de sabores e preços são salvas localmente e sincronizadas no arquivo JSON do GitHub.</p>
             <table>
                 <thead>
                     <tr><th>Sabor</th><th>Preço (R$)</th><th>Ações</th></tr>
                 </thead>
-                <tbody id="estoque-table-body">
-                </tbody>
+                <tbody id="estoque-table-body"></tbody>
             </table>
         `;
         const tbody = document.getElementById('estoque-table-body');
-        
+
         estoque.forEach((item, index) => {
             const row = tbody.insertRow();
             row.innerHTML = `
@@ -311,95 +478,95 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><button class="btn-remove-sabor" data-index="${index}"><span class="material-icons">delete</span></button></td>
             `;
         });
-        
+
         document.querySelectorAll('.btn-remove-sabor').forEach(btn => {
-            btn.addEventListener('click', (e) => removeSaborConfirm(parseInt(e.currentTarget.dataset.index)));
+            btn.addEventListener('click', (e) => {
+                removeSaborConfirm(parseInt(e.currentTarget.dataset.index, 10));
+            });
         });
     }
-    
-    /**
-     * Usa alerta modal sem asteriscos.
-     */
+
     function removeSaborConfirm(index) {
-        const sabor = estoque[index].sabor;
+        const sabor = estoque[index]?.sabor || '';
         acaoConfirmacao = () => removeSabor(index);
 
         const botoesHTML = `
             <button class="btn danger-btn" onclick="fecharAlerta()">Confirmar Remoção</button>
             <button class="btn secondary-btn" onclick="acaoConfirmacao = null; fecharAlerta()">Cancelar</button>
         `;
-        
+
         mostrarAlerta(
-            "Remover Sabor",
-            `Tem certeza que deseja remover o sabor <b>${sabor}</b>? Lembre-se, a remoção será perdida ao recarregar a página.`,
-            "error_outline",
+            'Remover Sabor',
+            `Tem certeza que deseja remover o sabor <b>${sabor}</b>?`,
+            'error_outline',
             botoesHTML
         );
     }
 
-    function removeSabor(index) {
+    async function removeSabor(index) {
+        const saborRemovido = estoque[index]?.sabor || 'Sabor';
         estoque.splice(index, 1);
         renderEstoqueEditor();
-        excluirSaborPlanilha(index); // Sincroniza exclusão com a planilha
-        mostrarAlerta("Sucesso", "Sabor removido da lista (Temporariamente).", "check_circle");
+        await salvarNoGitHub(`Remove sabor: ${saborRemovido}`);
+        mostrarAlerta('Sabor Removido', `O sabor <b>${saborRemovido}</b> foi removido.`, 'check_circle');
     }
-    
+
     addSaborBtn.addEventListener('click', () => {
         estoque.push({ sabor: 'Novo Sabor', preco: 0.00 });
         renderEstoqueEditor();
-        mostrarAlerta("Novo Sabor", "Sabor 'Novo Sabor' adicionado. Edite o nome e preço na tabela.", "info");
+        mostrarAlerta('Novo Sabor', "Sabor 'Novo Sabor' adicionado. Edite o nome e o preço e clique em Salvar Preços.", 'info');
     });
 
-    /**
-     * Usa alerta modal sem asteriscos.
-     */
-    salvarPrecosBtn.addEventListener('click', () => {
+    salvarPrecosBtn.addEventListener('click', async () => {
         const newEstoque = [];
         let valid = true;
-        
+
         document.querySelectorAll('#estoque-table-body tr').forEach(row => {
             const saborInput = row.querySelector('.input-sabor');
             const precoInput = row.querySelector('.input-preco');
-            
+
             const sabor = saborInput.value.trim();
             const preco = parseFloat(precoInput.value);
 
-            if (!sabor || isNaN(preco) || preco < 0) {
+            if (!sabor || Number.isNaN(preco) || preco < 0) {
                 valid = false;
                 saborInput.style.border = '1px solid var(--danger-color)';
                 precoInput.style.border = '1px solid var(--danger-color)';
                 return;
-            } else {
-                saborInput.style.border = '1px solid var(--border-color)';
-                precoInput.style.border = '1px solid var(--border-color)';
             }
 
+            saborInput.style.border = '1px solid var(--border-color)';
+            precoInput.style.border = '1px solid var(--border-color)';
             newEstoque.push({ sabor, preco });
         });
 
-        if (valid) {
-            estoque = newEstoque; 
-            mostrarAlerta("Sucesso!", "Tabela de preços atualizada com sucesso (Apenas para esta sessão).", "check_circle");
-            salvarSaborPlanilha(newEstoque);
+        if (!valid) {
+            mostrarAlerta('Erro de Preenchimento', 'Por favor, preencha todos os campos <b>Sabor</b> e <b>Preço</b> corretamente.', 'warning');
+            return;
+        }
+
+        estoque = newEstoque;
+        const sync = await salvarNoGitHub('Atualiza tabela de sabores e preços');
+
+        if (sync.ok) {
+            mostrarAlerta('Preços Salvos!', 'Tabela de preços salva e sincronizada no GitHub.', 'cloud_done');
         } else {
-            mostrarAlerta("Erro de Preenchimento", "Por favor, preencha todos os campos <b>Sabor</b> e <b>Preço</b> corretamente.", "warning");
+            mostrarAlerta('Salvo Localmente', 'Tabela salva no navegador. Configure o token do GitHub para sincronizar na nuvem.', 'check_circle');
         }
     });
 
-    // === 6. Lógica da Montagem do Pedido (Por Membro) ===
+    // =========================================================
+    // === 7. MONTAGEM DO PEDIDO POR MEMBRO ===
+    // =========================================================
+    function startPedido(familia, membro) {
+        membroEmEdicao = { familia, membro };
+        pedidoMembroTitle.textContent = `Pedido de ${membro} (Família ${familia})`;
 
-    function startPedido(familia, membro) { 
-        membroEmEdicao = { familia, membro }; 
-        pedidoMembroTitle.textContent = `Pedido de ${membro} (Família ${familia})`; 
-        
-        const pedidoMembro = pedidoGeral[familia][membro]?.itens || {}; 
-
+        const pedidoMembro = pedidoGeral[familia]?.[membro]?.itens || {};
         estoqueList.innerHTML = '';
-        
+
         estoque.forEach(item => {
-            const currentQty = pedidoMembro[item.sabor] || 0; 
-            
-            // NOVO HTML: Estrutura compacta
+            const currentQty = pedidoMembro[item.sabor] || 0;
             const itemHtml = `
                 <div class="esfirra-item" data-sabor="${item.sabor}" data-preco="${item.preco.toFixed(2)}">
                     <div class="item-info">
@@ -413,109 +580,97 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 </div>
             `;
-            // FIM NOVO HTML
             estoqueList.insertAdjacentHTML('beforeend', itemHtml);
         });
-        
+
         salvarPedidoBtn.disabled = false;
         goToPage('pedido-mobile');
     }
-    
-    // Adiciona listeners para os botões de + e -
-    estoqueList.addEventListener('click', (e) => {
-        if (!membroEmEdicao) return; 
-        
-        const itemElement = e.target.closest('.esfirra-item');
-        if (!itemElement) return;
 
-        // Garante que o clique foi em um botão
+    estoqueList.addEventListener('click', (e) => {
+        if (!membroEmEdicao) return;
+
+        const itemElement = e.target.closest('.esfirra-item');
         const isButton = e.target.closest('.qty-btn');
-        if (!isButton) return;
+        if (!itemElement || !isButton) return;
 
         const input = itemElement.querySelector('.qty-input');
-        let currentQty = parseInt(input.value);
+        let currentQty = parseInt(input.value, 10) || 0;
 
         if (isButton.classList.contains('plus-btn')) {
             currentQty++;
         } else if (isButton.classList.contains('minus-btn')) {
             currentQty = Math.max(0, currentQty - 1);
-        } else {
-            return;
         }
 
         input.value = currentQty;
     });
-    
-    // BOTÃO DE FINALIZAÇÃO DO MEMBRO
-    /**
-     * Usa alerta modal sem asteriscos e com <b>.
-     */
-    salvarPedidoBtn.addEventListener('click', () => {
-        if (!membroEmEdicao) return; 
-        
-        const { familia, membro } = membroEmEdicao; 
+
+    salvarPedidoBtn.addEventListener('click', async () => {
+        if (!membroEmEdicao) return;
+
+        const { familia, membro } = membroEmEdicao;
         const novoPedidoItens = {};
         let totalEsfirrasSalvas = 0;
-        
+
         estoqueList.querySelectorAll('.esfirra-item').forEach(item => {
             const sabor = item.getAttribute('data-sabor');
-            const qty = parseInt(item.querySelector('.qty-input').value);
+            const qty = parseInt(item.querySelector('.qty-input').value, 10) || 0;
             if (qty > 0) {
                 novoPedidoItens[sabor] = qty;
                 totalEsfirrasSalvas += qty;
             }
         });
-        
-        pedidoGeral[familia][membro].itens = novoPedidoItens; 
-        saveState(); 
-        salvarPedidoMembroPlanilha(familia, membro, novoPedidoItens);
-        
-        // CORREÇÃO AQUI: Usando <b> ao invés de **
-        const mensagemSucesso = totalEsfirrasSalvas > 0 
+
+        if (!pedidoGeral[familia]) pedidoGeral[familia] = {};
+        pedidoGeral[familia][membro] = { itens: novoPedidoItens };
+
+        await salvarNoGitHub(`Salva pedido de ${membro} (${familia})`);
+
+        const mensagemSucesso = totalEsfirrasSalvas > 0
             ? `O pedido de <b>${membro}</b> com <b>${totalEsfirrasSalvas}</b> esfirras foi salvo e finalizado!`
             : `O pedido de <b>${membro}</b> foi salvo como <b>vazio</b> (0 esfirras).`;
 
-        // 1. Define a ação a ser executada ao fechar o alerta
         acaoConfirmacao = () => {
-            membroEmEdicao = null; 
+            membroEmEdicao = null;
+            salvarPedidoBtn.disabled = true;
             goToPage('clientes-mobile');
         };
 
-        // 2. Mostra o alerta. O botão do modal apenas chama fecharAlerta()
         mostrarAlerta(
-            "Pedido Finalizado!", 
-            mensagemSucesso, 
-            "check_circle",
+            'Pedido Finalizado!',
+            mensagemSucesso,
+            'check_circle',
             `<button class="btn primary-btn" onclick="fecharAlerta()">Voltar p/ Clientes</button>`
         );
     });
 
-    // === 7. Lógica do Resumo da Tela (HTML) ===
-    
+    // =========================================================
+    // === 8. RESUMO & PDF (jsPDF + AutoTable 3.8.2) ===
+    // =========================================================
     function renderResumoTotal() {
         if (Object.keys(pedidoGeral).length === 0) {
-            resumoTotalContainer.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">Adicione membros e seus pedidos para ver o resumo.</p>'; 
+            resumoTotalContainer.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">Adicione membros e seus pedidos para ver o resumo.</p>';
             return;
         }
-        
+
         let resumoHtml = '';
         let totalGeralPedido = 0;
-        
         const familiasOrdenadas = Object.keys(pedidoGeral).sort();
-        
+
         familiasOrdenadas.forEach(familia => {
             let totalFamilia = 0;
-            let saboresConsolidados = {}; 
+            const saboresConsolidados = {};
 
-            for (const membro in pedidoGeral[familia]) { 
-                const itens = pedidoGeral[familia][membro]?.itens || {}; 
+            for (const membro in pedidoGeral[familia]) {
+                const itens = pedidoGeral[familia][membro]?.itens || {};
                 for (const sabor in itens) {
                     const quantidade = itens[sabor];
                     if (quantidade > 0) {
                         const itemEstoque = estoque.find(i => i.sabor === sabor);
                         const preco = itemEstoque ? itemEstoque.preco : 0;
                         const total = quantidade * preco;
-                        
+
                         if (!saboresConsolidados[sabor]) {
                             saboresConsolidados[sabor] = { qtd: 0, total: 0 };
                         }
@@ -538,10 +693,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             </thead>
                             <tbody>
                 `;
-                
-                const saboresOrdenados = Object.keys(saboresConsolidados).sort();
 
-                saboresOrdenados.forEach(sabor => {
+                Object.keys(saboresConsolidados).sort().forEach(sabor => {
                     const { qtd, total } = saboresConsolidados[sabor];
                     resumoHtml += `
                         <tr>
@@ -561,66 +714,59 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </tr>
                             </tfoot>
                         </table>
-                        
                         <details>
-                            <summary>Pedidos Detalhados por Membro</summary> 
-                            ${generateDetalhesMembros(familia)} 
+                            <summary>Pedidos Detalhados por Membro</summary>
+                            ${generateDetalhesMembros(familia)}
                         </details>
                         <hr>
                     </div>
                 `;
             }
         });
-        
-        resumoTotalContainer.innerHTML = resumoHtml;
-        
+
         if (totalGeralPedido > 0) {
-            resumoTotalContainer.innerHTML += `
+            resumoTotalContainer.innerHTML = resumoHtml + `
                 <h2 style="text-align: center; color: var(--primary-color); margin-top: 20px;">TOTAL GERAL: R$ ${totalGeralPedido.toFixed(2)}</h2>
             `;
         } else {
-            resumoTotalContainer.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">Nenhum pedido ativo para ver o resumo.</p>'; 
+            resumoTotalContainer.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">Nenhum pedido ativo para ver o resumo.</p>';
         }
     }
 
-    function generateDetalhesMembros(familia) { 
+    function generateDetalhesMembros(familia) {
         let detalhes = '';
-        const membrosOrdenados = Object.keys(pedidoGeral[familia]).sort(); 
+        const membrosOrdenados = Object.keys(pedidoGeral[familia]).sort();
 
-        membrosOrdenados.forEach(membro => { 
-            const itens = pedidoGeral[familia][membro]?.itens || {}; 
-            let totalMembro = 0; 
+        membrosOrdenados.forEach(membro => {
+            const itens = pedidoGeral[familia][membro]?.itens || {};
+            let totalMembro = 0;
             let listaItens = '';
-            
+
             for (const sabor in itens) {
                 const quantidade = itens[sabor];
                 const itemEstoque = estoque.find(i => i.sabor === sabor);
                 const preco = itemEstoque ? itemEstoque.preco : 0;
                 const total = quantidade * preco;
-                totalMembro += total; 
+                totalMembro += total;
                 listaItens += `<li>${sabor}: ${quantidade}x (R$ ${total.toFixed(2)})</li>`;
             }
-            
-            if (totalMembro > 0) { 
+
+            if (totalMembro > 0) {
                 detalhes += `
-                    <div class="detalhe-cliente"> 
-                        <h4>${membro}: R$ ${totalMembro.toFixed(2)}</h4> 
+                    <div class="detalhe-cliente">
+                        <h4>${membro}: R$ ${totalMembro.toFixed(2)}</h4>
                         <ul>${listaItens}</ul>
                     </div>
                 `;
             }
         });
+
         return detalhes;
     }
 
-    // === 8. Lógica de Geração de PDF (jsPDF) ===
-    
-    /**
-     * Usa alerta modal sem asteriscos.
-     */
     gerarPdfBtn.addEventListener('click', () => {
         if (!window.jspdf || !window.jspdf.jsPDF) {
-            mostrarAlerta("Erro de Dependência", "A biblioteca <b>jsPDF</b> ou <b>jspdf-autotable</b> não foi carregada. Verifique os scripts no seu HTML.", "error");
+            mostrarAlerta('Erro de Dependência', 'A biblioteca <b>jsPDF</b> não foi carregada corretamente.', 'error');
             return;
         }
 
@@ -628,57 +774,51 @@ document.addEventListener('DOMContentLoaded', () => {
         const doc = new jsPDF();
         let y = 20;
         let totalGeralPedido = 0;
-        let saboresConsolidadosGeral = {};
+        const saboresConsolidadosGeral = {};
         const familiasOrdenadas = Object.keys(pedidoGeral).sort();
-        let detalheData = [];
-        let resumoFamiliaData = []; 
+        const detalheData = [];
+        const resumoFamiliaData = [];
 
-        // --- 1. Cálculo e Coleta de Dados ---
-        
         familiasOrdenadas.forEach(familia => {
             let totalFamilia = 0;
-            let membrosComPedido = 0; 
-            
-            for (const membro in pedidoGeral[familia]) { 
-                const itens = pedidoGeral[familia][membro]?.itens || {}; 
-                let totalMembro = 0; 
-                let resumoMembro = []; 
-                
+            let membrosComPedido = 0;
+
+            for (const membro in pedidoGeral[familia]) {
+                const itens = pedidoGeral[familia][membro]?.itens || {};
+                let totalMembro = 0;
+                const resumoMembro = [];
+
                 for (const sabor in itens) {
                     const quantidade = itens[sabor];
                     if (quantidade > 0) {
                         const itemEstoque = estoque.find(i => i.sabor === sabor);
                         const preco = itemEstoque ? itemEstoque.preco : 0;
                         const total = quantidade * preco;
-                        
-                        // Consolidação Geral (Resumo por sabor)
+
                         if (!saboresConsolidadosGeral[sabor]) {
                             saboresConsolidadosGeral[sabor] = { qtd: 0, total: 0 };
                         }
                         saboresConsolidadosGeral[sabor].qtd += quantidade;
                         saboresConsolidadosGeral[sabor].total += total;
-                        
-                        totalMembro += total; 
+
+                        totalMembro += total;
                         totalFamilia += total;
-                        
-                        resumoMembro.push(`${sabor} (${quantidade}x)`); 
+                        resumoMembro.push(`${sabor} (${quantidade}x)`);
                     }
                 }
 
-                // Adiciona a linha de detalhe por Membro
-                if (totalMembro > 0) { 
+                if (totalMembro > 0) {
                     detalheData.push([
-                        `${membro} (Família ${familia})`, 
-                        resumoMembro.join(', '), 
-                        `R$ ${totalMembro.toFixed(2)}` 
+                        `${membro} (Família ${familia})`,
+                        resumoMembro.join(', '),
+                        `R$ ${totalMembro.toFixed(2)}`
                     ]);
                     membrosComPedido++;
                 }
             }
-            
+
             totalGeralPedido += totalFamilia;
 
-            // Adiciona o resumo da família
             if (totalFamilia > 0) {
                 resumoFamiliaData.push([
                     `Família ${familia}`,
@@ -689,32 +829,26 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         if (totalGeralPedido === 0) {
-            mostrarAlerta("Aviso", "Não há pedidos ativos para gerar o PDF.", "info");
+            mostrarAlerta('Aviso', 'Não há pedidos ativos para gerar o PDF.', 'info');
             return;
         }
 
-        // --- 2. Geração da Primeira Tabela: RESUMO CONSOLIDADO GERAL ---
-
         doc.setFontSize(18);
-        doc.text("Resumo do Pedido de Esfirras", 105, y, null, null, "center");
+        doc.text('Resumo do Pedido de Esfirras', 105, y, null, null, 'center');
         y += 10;
         doc.setFontSize(10);
-        doc.text(`Data: ${new Date().toLocaleDateString()}`, 105, y, null, null, "center");
+        doc.text(`Data: ${new Date().toLocaleDateString('pt-BR')}`, 105, y, null, null, 'center');
         y += 15;
-        
+
         doc.setFontSize(14);
-        doc.text("1. RESUMO GERAL POR SABOR (Para Produção)", 20, y);
+        doc.text('1. RESUMO GERAL POR SABOR (Para Produção)', 20, y);
         y += 7;
 
         const resumoGeralTableData = Object.keys(saboresConsolidadosGeral).sort().map(sabor => {
             const item = saboresConsolidadosGeral[sabor];
-            return [
-                sabor,
-                item.qtd,
-                `R$ ${item.total.toFixed(2)}`
-            ];
+            return [sabor, item.qtd, `R$ ${item.total.toFixed(2)}`];
         });
-        
+
         doc.autoTable({
             startY: y,
             head: [['Sabor', 'Quantidade Total', 'Subtotal']],
@@ -724,140 +858,53 @@ document.addEventListener('DOMContentLoaded', () => {
             styles: { fontSize: 10, font: 'helvetica' },
             columnStyles: { 1: { halign: 'center' }, 2: { halign: 'right' } }
         });
-        y = doc.autoTable.previous.finalY + 15;
+        y = (doc.lastAutoTable?.finalY || y) + 15;
 
-        // --- 3. Geração da Segunda Tabela: RESUMO POR FAMÍLIA ---
-        
         if (resumoFamiliaData.length > 0) {
             doc.setFontSize(14);
-            doc.text("2. RESUMO POR FAMÍLIA (Subtotais)", 20, y);
+            doc.text('2. RESUMO POR FAMÍLIA (Subtotais)', 20, y);
             y += 7;
 
             doc.autoTable({
                 startY: y,
-                head: [['Família', 'Membros (com pedido)', 'Total Família']], 
+                head: [['Família', 'Membros (com pedido)', 'Total Família']],
                 body: resumoFamiliaData,
                 theme: 'grid',
                 styles: { fontSize: 10, font: 'helvetica' },
                 columnStyles: { 1: { halign: 'center' }, 2: { halign: 'right' } }
             });
-            y = doc.autoTable.previous.finalY + 15;
+            y = (doc.lastAutoTable?.finalY || y) + 15;
         }
-
-
-        // --- 4. Geração da Terceira Tabela: DETALHAMENTO POR MEMBRO ---
 
         if (detalheData.length > 0) {
             doc.setFontSize(14);
-            doc.text("3. DETALHAMENTO POR MEMBRO", 20, y); 
+            doc.text('3. DETALHAMENTO POR MEMBRO', 20, y);
             y += 7;
-            
+
             doc.autoTable({
                 startY: y,
-                head: [['Membro/Família', 'Itens Pedidos', 'Total']], 
+                head: [['Membro/Família', 'Itens Pedidos', 'Total']],
                 body: detalheData,
                 theme: 'grid',
                 styles: { fontSize: 9, font: 'helvetica', cellPadding: 2 },
                 columnStyles: { 0: { cellWidth: 45 }, 1: { cellWidth: 100 }, 2: { halign: 'right', cellWidth: 35 } }
             });
-            y = doc.autoTable.previous.finalY + 10;
-        }
-        
-        // Finalização
-        if (totalGeralPedido > 0) {
-            doc.setFontSize(16);
-            doc.text(`TOTAL GERAL FINAL: R$ ${totalGeralPedido.toFixed(2)}`, 105, y, null, null, "center");
+            y = (doc.lastAutoTable?.finalY || y) + 10;
         }
 
-        doc.save("Pedido_Esfirras_Completo.pdf");
-        
-        mostrarAlerta("PDF Gerado!", "O arquivo <b>Pedido_Esfirras_Completo.pdf</b> foi baixado com sucesso.", "file_download");
+        doc.setFontSize(16);
+        doc.text(`TOTAL GERAL FINAL: R$ ${totalGeralPedido.toFixed(2)}`, 105, y, null, null, 'center');
+
+        doc.save('Pedido_Esfirras_Completo.pdf');
+        mostrarAlerta('PDF Gerado!', 'O arquivo <b>Pedido_Esfirras_Completo.pdf</b> foi baixado com sucesso.', 'file_download');
     });
 
-    // === 9. Inicialização ===
-    goToPage('clientes-mobile');
-
-
-    // === CONFIGURAÇÃO DO GOOGLE APPS SCRIPT ===
-// Substitua pela URL que você receberá ao publicar o Web App no Apps Script
-const URL_WEB_APP = "https://script.google.com/macros/s/AKfycbzsaqHBbYHqH95l2DDBJDjDvHwS_3ZWLSwYAbJjAqFiyLxdhpDYbLGfOzJHfCUuaho-bA/exec";
-
-/**
- * FUNÇÃO UNIFICADA DE COMUNICAÇÃO
- * Centraliza todas as chamadas de POST (salvar/excluir) para a planilha.
- */
-async function comunicarComPlanilha(acao, dados) {
-    try {
-        // Mostra um aviso visual discreto ou log se quiser
-        console.log(`Sincronizando: ${acao}...`);
-
-        const payload = {
-            metodo: acao,
-            payload: dados
-        };
-
-        // Usamos 'no-cors' para evitar bloqueios do Google Apps Script em navegadores
-        await fetch(URL_WEB_APP, {
-            method: 'POST',
-            mode: 'no-cors', 
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-
-        return true;
-    } catch (error) {
-        console.error("Erro na sincronização:", error);
-        return false;
-    }
-}
-function excluirMembroPlanilha(familia, membro) {
-    // 1. Ação Local
-    if (pedidoGeral[familia] && pedidoGeral[familia][membro]) {
-        pedidoGeral[familia][membro].itens = {};
-        saveState();
-    }
-
-    // 2. Ação na Planilha
-    comunicarComPlanilha('excluir_membro', { familia, membro });
-
-    renderMembrosNoPedido();
-    mostrarAlerta("Removido", `O pedido de <b>${membro}</b> foi excluído da planilha.`, "delete_sweep");
-}
-function excluirSaborPlanilha(index) {
-    const saborExcluido = estoque[index].sabor;
-
-    // 1. Ação Local
-    estoque.splice(index, 1);
-    renderEstoqueEditor();
-
-    // 2. Ação na Planilha
-    comunicarComPlanilha('excluir_sabor', { sabor: saborExcluido });
-
-    mostrarAlerta("Sabor Removido", `O sabor <b>${saborExcluido}</b> foi removido do banco de dados.`, "remove_shopping_cart");
-}
-function salvarPedidoMembroPlanilha(familia, membro, itens) {
-    // 1. Ação Local
-    if (!pedidoGeral[familia]) pedidoGeral[familia] = {};
-    pedidoGeral[familia][membro] = { itens: itens };
-    saveState();
-
-    // 2. Ação na Planilha
-    comunicarComPlanilha('salvar_pedido', {
-        familia: familia,
-        membro: membro,
-        itens: itens, // Envia o objeto de sabores e quantidades
-        data: new Date().toLocaleString('pt-BR')
-    });
-}
-function salvarSaborPlanilha(novoEstoque) {
-    // 1. Ação Local
-    estoque = novoEstoque;
-    // (Opcional) Salvar estoque no localStorage também
-
-    // 2. Ação na Planilha
-    // Envia a lista completa de preços para atualizar a aba de preços
-    comunicarComPlanilha('salvar_estoque_completo', { itens: novoEstoque });
-
-    mostrarAlerta("Preços Salvos", "A tabela de preços foi sincronizada com a planilha.", "cloud_done");
-}
+    // =========================================================
+    // === 9. INICIALIZAÇÃO ===
+    // =========================================================
+    (async () => {
+        goToPage('clientes-mobile');
+        await carregarOuCriarJsonGitHub();
+        renderMembrosNoPedido();
+    })();
 });
